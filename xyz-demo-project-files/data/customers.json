@@ -1,0 +1,277 @@
+{
+  "_notice": "DEMO DATA ONLY. XYZ Health Insurance is a fictional company. All people, policies, claims and hospitals below are made up.",
+  "company": {
+    "name": "XYZ Health Insurance",
+    "display_name": "XYZ Health Insurance (Demo)",
+    "is_demo": true,
+    "claims_assistant_name": "XYZ Claims Assistant",
+    "support_hours": "Monday to Saturday, 9 AM to 7 PM"
+  },
+  "plan": {
+    "plan_code": "XYZ-SHP-DEMO",
+    "plan_name": "XYZ Suraksha Health Plan",
+    "plan_type_options": ["individual", "family_floater"],
+    "sum_insured_options": [300000, 500000, 1000000],
+    "room_rent_limit_percent_of_si_per_day": 1,
+    "icu_limit_percent_of_si_per_day": 2,
+    "pre_hospitalisation_days": 30,
+    "post_hospitalisation_days": 60,
+    "min_hospitalisation_hours": 24,
+    "ambulance_limit_per_hospitalisation": 2000,
+    "cataract_limit_per_eye": {"percent_of_si": 25, "max_amount": 40000},
+    "co_pay_percent_if_entry_age_above_60": 10,
+    "initial_waiting_days": 30,
+    "specific_disease_waiting_months": 24,
+    "pre_existing_disease_waiting_months": 36,
+    "moratorium_months": 60,
+    "free_look_days": 30,
+    "grace_period_days": 30,
+    "reimbursement_documents_within_days_of_discharge": 30,
+    "post_hospitalisation_documents_within_days": 15,
+    "emergency_intimation_within_hours": 24,
+    "planned_intimation_before_admission_hours": 48,
+    "claim_settlement_within_days_of_last_document": 30,
+    "claim_settlement_within_days_if_investigation": 45
+  },
+  "customers": [
+    {
+      "customer_id": "CUST-1001",
+      "name": "Ramesh Kumar Verma",
+      "dob": "1972-08-14",
+      "gender": "male",
+      "city": "Lucknow",
+      "state": "Uttar Pradesh",
+      "preferred_language": "hi",
+      "mobile_last4": "0101",
+      "policy_numbers": ["HP-10023456"]
+    },
+    {
+      "customer_id": "CUST-1002",
+      "name": "Lakshmi Narayanan",
+      "dob": "1985-03-05",
+      "gender": "female",
+      "city": "Chennai",
+      "state": "Tamil Nadu",
+      "preferred_language": "ta",
+      "mobile_last4": "0102",
+      "policy_numbers": ["HP-10023457"]
+    },
+    {
+      "customer_id": "CUST-1003",
+      "name": "Arjun Mehta",
+      "dob": "1990-12-02",
+      "gender": "male",
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "preferred_language": "en",
+      "mobile_last4": "0103",
+      "policy_numbers": ["HP-10023458"]
+    },
+    {
+      "customer_id": "CUST-1004",
+      "name": "Priya Sharma",
+      "dob": "1994-07-22",
+      "gender": "female",
+      "city": "New Delhi",
+      "state": "Delhi",
+      "preferred_language": "hi-en",
+      "mobile_last4": "0104",
+      "policy_numbers": ["HP-10023459"]
+    },
+    {
+      "customer_id": "CUST-1005",
+      "name": "Gopal Singh Rathore",
+      "dob": "1956-10-11",
+      "gender": "male",
+      "city": "Jaipur",
+      "state": "Rajasthan",
+      "preferred_language": "hi",
+      "mobile_last4": "0105",
+      "policy_numbers": ["HP-10023460"]
+    },
+    {
+      "customer_id": "CUST-1006",
+      "name": "Fatima Sheikh",
+      "dob": "1988-04-17",
+      "gender": "female",
+      "city": "Pune",
+      "state": "Maharashtra",
+      "preferred_language": "en",
+      "mobile_last4": "0106",
+      "policy_numbers": ["HP-10023461"]
+    }
+  ],
+  "policies": [
+    {
+      "policy_number": "HP-10023456",
+      "plan_code": "XYZ-SHP-DEMO",
+      "holder_customer_id": "CUST-1001",
+      "plan_type": "family_floater",
+      "sum_insured": 500000,
+      "first_policy_start": "2024-04-01",
+      "start_date": "2026-04-01",
+      "end_date": "2027-03-31",
+      "status": "active",
+      "members": [
+        {"member_id": "M-1001-1", "name": "Ramesh Kumar Verma", "relation": "self", "dob": "1972-08-14", "entry_age": 51, "pre_existing_diseases": []},
+        {"member_id": "M-1001-2", "name": "Sunita Verma", "relation": "spouse", "dob": "1976-02-03", "entry_age": 48, "pre_existing_diseases": []},
+        {"member_id": "M-1001-3", "name": "Aarav Verma", "relation": "son", "dob": "2004-11-21", "entry_age": 19, "pre_existing_diseases": []},
+        {"member_id": "M-1001-4", "name": "Kamla Devi", "relation": "mother", "dob": "1948-05-09", "entry_age": 75, "pre_existing_diseases": ["type 2 diabetes"]}
+      ]
+    },
+    {
+      "policy_number": "HP-10023457",
+      "plan_code": "XYZ-SHP-DEMO",
+      "holder_customer_id": "CUST-1002",
+      "plan_type": "individual",
+      "sum_insured": 300000,
+      "first_policy_start": "2025-06-15",
+      "start_date": "2026-06-15",
+      "end_date": "2027-06-14",
+      "status": "active",
+      "members": [
+        {"member_id": "M-1002-1", "name": "Lakshmi Narayanan", "relation": "self", "dob": "1985-03-05", "entry_age": 40, "pre_existing_diseases": []}
+      ]
+    },
+    {
+      "policy_number": "HP-10023458",
+      "plan_code": "XYZ-SHP-DEMO",
+      "holder_customer_id": "CUST-1003",
+      "plan_type": "individual",
+      "sum_insured": 1000000,
+      "first_policy_start": "2026-01-10",
+      "start_date": "2026-01-10",
+      "end_date": "2027-01-09",
+      "status": "active",
+      "members": [
+        {"member_id": "M-1003-1", "name": "Arjun Mehta", "relation": "self", "dob": "1990-12-02", "entry_age": 35, "pre_existing_diseases": []}
+      ]
+    },
+    {
+      "policy_number": "HP-10023459",
+      "plan_code": "XYZ-SHP-DEMO",
+      "holder_customer_id": "CUST-1004",
+      "plan_type": "family_floater",
+      "sum_insured": 500000,
+      "first_policy_start": "2025-03-01",
+      "start_date": "2026-03-01",
+      "end_date": "2027-02-28",
+      "status": "active",
+      "members": [
+        {"member_id": "M-1004-1", "name": "Priya Sharma", "relation": "self", "dob": "1994-07-22", "entry_age": 30, "pre_existing_diseases": []},
+        {"member_id": "M-1004-2", "name": "Rohit Sharma", "relation": "spouse", "dob": "1992-01-30", "entry_age": 33, "pre_existing_diseases": []},
+        {"member_id": "M-1004-3", "name": "Anaya Sharma", "relation": "daughter", "dob": "2021-09-15", "entry_age": 3, "pre_existing_diseases": []}
+      ]
+    },
+    {
+      "policy_number": "HP-10023460",
+      "plan_code": "XYZ-SHP-DEMO",
+      "holder_customer_id": "CUST-1005",
+      "plan_type": "individual",
+      "sum_insured": 300000,
+      "first_policy_start": "2019-02-01",
+      "start_date": "2026-02-01",
+      "end_date": "2027-01-31",
+      "status": "active",
+      "members": [
+        {"member_id": "M-1005-1", "name": "Gopal Singh Rathore", "relation": "self", "dob": "1956-10-11", "entry_age": 62, "pre_existing_diseases": ["hypertension"]}
+      ]
+    },
+    {
+      "policy_number": "HP-10023461",
+      "plan_code": "XYZ-SHP-DEMO",
+      "holder_customer_id": "CUST-1006",
+      "plan_type": "individual",
+      "sum_insured": 500000,
+      "first_policy_start": "2025-09-01",
+      "start_date": "2025-09-01",
+      "end_date": "2026-08-31",
+      "status": "expired",
+      "members": [
+        {"member_id": "M-1006-1", "name": "Fatima Sheikh", "relation": "self", "dob": "1988-04-17", "entry_age": 37, "pre_existing_diseases": []}
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "CLM-2026-0011",
+      "policy_number": "HP-10023456",
+      "member_id": "M-1001-4",
+      "claim_type": "reimbursement",
+      "hospital_id": "HSP-LKO-02",
+      "reason": "hip fracture after a fall at home",
+      "admission_date": "2026-08-10",
+      "discharge_date": "2026-08-14",
+      "claimed_amount": 68500,
+      "status": "settled",
+      "settled_amount": 61200,
+      "status_date": "2026-09-05",
+      "status_note": "Settled by bank transfer. Part of the bill was for items not payable under the policy.",
+      "pending_documents": [],
+      "query": null
+    },
+    {
+      "claim_id": "CLM-2026-0019",
+      "policy_number": "HP-10023460",
+      "member_id": "M-1005-1",
+      "claim_type": "reimbursement",
+      "hospital_id": "HSP-JAI-01",
+      "reason": "cataract surgery, right eye",
+      "admission_date": "2026-10-20",
+      "discharge_date": "2026-10-20",
+      "claimed_amount": 48000,
+      "status": "query_raised",
+      "settled_amount": null,
+      "status_date": "2026-11-12",
+      "status_note": "More information needed before the claim can be assessed.",
+      "pending_documents": [],
+      "query": "Please share the invoice for the lens used and the surgeon's operation notes."
+    },
+    {
+      "claim_id": "CLM-2026-0027",
+      "policy_number": "HP-10023457",
+      "member_id": "M-1002-1",
+      "claim_type": "reimbursement",
+      "hospital_id": "HSP-CHE-01",
+      "reason": "dengue fever",
+      "admission_date": "2026-11-28",
+      "discharge_date": "2026-12-02",
+      "claimed_amount": 42300,
+      "status": "documents_pending",
+      "settled_amount": null,
+      "status_date": "2026-12-05",
+      "status_note": "Claim registered. Some documents are still needed.",
+      "pending_documents": ["discharge summary", "pharmacy bills with doctor's prescriptions"],
+      "query": null
+    },
+    {
+      "claim_id": "CLM-2026-0035",
+      "policy_number": "HP-10023459",
+      "member_id": "M-1004-3",
+      "claim_type": "reimbursement",
+      "hospital_id": "HSP-DEL-02",
+      "reason": "viral pneumonia",
+      "admission_date": "2026-12-02",
+      "discharge_date": "2026-12-04",
+      "claimed_amount": 37800,
+      "status": "under_review",
+      "settled_amount": null,
+      "status_date": "2026-12-08",
+      "status_note": "All documents received. The claim is being assessed.",
+      "pending_documents": [],
+      "query": null
+    }
+  ],
+  "hospitals": [
+    {"hospital_id": "HSP-LKO-01", "name": "Sunrise Multispeciality Hospital", "city": "Lucknow", "network": true},
+    {"hospital_id": "HSP-LKO-02", "name": "City Care Nursing Home", "city": "Lucknow", "network": false},
+    {"hospital_id": "HSP-CHE-01", "name": "Marina Care Hospital", "city": "Chennai", "network": true},
+    {"hospital_id": "HSP-CHE-02", "name": "Kaveri Children's Clinic", "city": "Chennai", "network": false},
+    {"hospital_id": "HSP-BLR-01", "name": "Lakeview General Hospital", "city": "Bengaluru", "network": true},
+    {"hospital_id": "HSP-DEL-01", "name": "Yamuna Heart Institute", "city": "New Delhi", "network": true},
+    {"hospital_id": "HSP-DEL-02", "name": "Green Park Medical Centre", "city": "New Delhi", "network": false},
+    {"hospital_id": "HSP-JAI-01", "name": "Rajputana Eye Hospital", "city": "Jaipur", "network": true},
+    {"hospital_id": "HSP-PUN-01", "name": "Deccan Riverside Hospital", "city": "Pune", "network": true},
+    {"hospital_id": "HSP-MUM-01", "name": "Seaview Multispeciality Hospital", "city": "Mumbai", "network": true}
+  ]
+}
