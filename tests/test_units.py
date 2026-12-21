@@ -1,16 +1,12 @@
-import asyncio
 import json
 from datetime import date
 
 from answers.rag import Passage, check_answer, retrieve
 from answers.faq import faq_answer
-from brain import prompts
-from brain.call_log import CallLog
-from brain.extractor import llm_extract, parse_llm_json
-from brain.safety import contains_blocked
-from brain.validators import (check_bill_amount, check_incident_date, match_faq, parse_date, parse_policy_number,
+from core.call_log import CallLog
+from core.safety import contains_blocked
+from core.validators import (check_bill_amount, check_incident_date, match_faq, parse_date, parse_policy_number,
                               parse_yes_no)
-from brain.state import CallState
 
 
 def test_policy_number_forms():
@@ -66,39 +62,6 @@ def test_rag_retrieval_and_check():
     assert not check_answer("Your claim is approved.", p)[0]
 
 
-def test_extractor_parsing():
-    good = '{"intent":"give_info","slots":{"bill_amount":"dedh lakh"},"faq_topic":"none","correction_field":"none","confidence":0.9,"language":"hi"}'
-    e = parse_llm_json(good, "BILL_AMOUNT")
-    assert e and e.understood and e.slot("bill_amount") == "dedh lakh"
-    assert parse_llm_json("not json", "BILL_AMOUNT") is None
-    low = good.replace("0.9", "0.3")
-    e2 = parse_llm_json(low, "BILL_AMOUNT")
-    assert e2 is None or not e2.understood
-
-
-def test_llm_extract_uses_fake_llm():
-    async def fake(system, user):
-        return '{"intent":"yes","slots":{},"faq_topic":"none","correction_field":"none","confidence":0.95,"language":"en"}'
-    e = asyncio.run(llm_extract(fake, "CONFIRM", "yeah sure"))
-    assert e and e.intent == "yes"
-
-    async def broken(system, user):
-        raise RuntimeError("down")
-    try:
-        r = asyncio.run(llm_extract(broken, "CONFIRM", "x"))
-    except RuntimeError:
-        r = None
-    assert r is None
-
-
-def test_all_flow_languages_have_all_keys_and_no_blocked_words():
-    base = set(prompts.FLOW["en"])
-    for lang, lines in prompts.FLOW.items():
-        assert set(lines) == base - {"lang_unavailable"} or set(lines) == base, (lang, base ^ set(lines))
-        for key, text in lines.items():
-            assert not contains_blocked(text), (lang, key)
-
-
 def test_backend_idempotent_ticket_and_sms(tmp_path):
     import shutil
     from mock_backend import MockBackend
@@ -118,7 +81,7 @@ def test_call_log_and_summary(tmp_path):
     from tools.summarize_logs import summarize
     log = CallLog("abc", tmp_path)
     log.turn("CALL_REASON", "hi", "hello", "IDENTITY_POLICY_NUMBER", {"end_of_turn_delay": 0.5, "e2e_latency": 1.2})
-    log.update(CallState(name="X", slots={"claim_id": "CLM-2026-5001"}, identity_verified=True))
+    log.update(claim_id="CLM-2026-5001", identity_verified=True)
     path = log.save()
     assert json.loads(path.read_text(encoding="utf-8"))["outcome"] == "claim_filed"
     out = summarize(tmp_path)
@@ -132,3 +95,28 @@ def test_spoken_ordinal_and_digit_year_dates():
                  "um, then HP one zero zero two three four five eight, then second December nineteen ninety"]:
         assert parse_date(text, t) == date(1990, 12, 2), text
     assert parse_date("fifth March nineteen eighty five", t) == date(1985, 3, 5)
+
+
+def test_filing_is_idempotent(tmp_path):
+    import shutil
+    from actions.file_claim import file_claim
+    from actions.runner import run_actions
+    from mock_backend import MockBackend
+    shutil.copy("data/customers.json", tmp_path / "customers.json")
+    b = MockBackend(tmp_path)
+    slots = {"policy_number": "HP-10023458", "member_id": "M-1003-1", "bills": (1000,)}
+    a, c = file_claim(b, "c1", slots), file_claim(b, "c1", slots)
+    assert a["claim_id"] == c["claim_id"] and len(b.new_claims()) == 1
+    assert file_claim(b, "c2", slots)["claim_id"] != a["claim_id"]  # a different call is a different claim
+    u1 = run_actions(b, "c1", slots, ("file_claim", "callback_ticket"))
+    u2 = run_actions(b, "c1", slots, ("file_claim", "callback_ticket"))
+    assert u1 == u2 and len(b.new_claims()) == 2
+
+
+def test_wrong_policy_or_dob_is_not_verified():
+    from datetime import date
+    from mock_backend import MockBackend
+    b = MockBackend(today=date(2026, 6, 1))
+    assert b.policy("HP-99999999") is None
+    p = b.policy("HP-10023458")
+    assert date.fromisoformat(b.holder(p)["dob"]) == parse_date("second December nineteen ninety")

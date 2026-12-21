@@ -61,6 +61,12 @@ live language switching, provider fallbacks.
 Known in 1.9.5: `AgentTask` (accepts `instructions`, `tools`, `chat_ctx`, `allow_interruptions`, `min_endpointing_delay`, `max_endpointing_delay`), `self.complete(result)`, `@function_tool()`, `RunContext`, `ToolError`, `session.say(..., allow_interruptions=False)`, `session.generate_reply(instructions=...)`, `livekit.agents.beta.workflows.TaskGroup`.
 Reference example: LiveKit's `examples/healthcare/agent.py` (same pattern: tasks + tools + userdata).
 
+**Language switching (how it works, follow it in every phase):**
+- The TTS voice starts as `en-IN` (neutral demo notice). Before each reply, the `user_input_transcribed` hook picks en / hi / ta (`core/languages.py`: a request by name like "speak in Tamil" wins and locks the language; otherwise the STT language tag, script and Roman Hindi words) and calls `tts.update_options(target_language_code=...)`.
+- The LLM mirrors the caller's language itself (persona rule). Scripted and safe sentences exist in EN, HI and TA (`assistant/scripted.py`); every new scripted line needs all three.
+- Interruptions: `mode` is not set (adaptive when available). If quota or errors appear, switch to `mode="vad"` with `min_words=1` and tell the user.
+- Python env on this machine: conda env `voice_agent` (not `.venv`); call its `python.exe` by full path.
+
 ### Secrets
 `.env` holds LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, SARVAM_API_KEY. Never print, log, commit or ask for them.
 

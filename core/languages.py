@@ -142,3 +142,43 @@ def detect_language_request(text: str) -> str | None:
 def greeting_language_list() -> str:
     names = [lang.name for lang in LANGUAGES.values() if lang.code != "en"]
     return ", ".join(names[:-1]) + " or " + names[-1] if len(names) > 1 else names[0]
+
+
+# Common English function words: two or more next to Hindi words means the caller is mixing (Hinglish).
+_ENGLISH_WORDS = {
+    "the", "is", "are", "my", "i", "you", "what", "how", "want", "to", "a", "an", "and", "of", "for", "please",
+    "can", "do", "does", "this", "that", "me", "have", "need", "about", "in", "on", "it", "with", "when", "will",
+    "was", "were", "not", "no", "yes", "tell", "give", "know", "hello", "hi", "thank", "thanks", "so", "just",
+}
+
+
+def classify_turn(text: str, stt_tag: str | None = None, previous: str = DEFAULT_LANGUAGE) -> str:
+    """Language of the caller's LAST utterance: 'en', 'hi', 'ta' or 'mixed' (Hinglish).
+
+    A request by name ("speak in Tamil") counts for that turn. Very short utterances ("yes", "ok") keep the
+    previous language. Languages we have no support for keep the previous language.
+    """
+    text = (text or "").strip()
+    if not text:
+        return previous
+    request = detect_language_request(text)
+    if request in ("en", "hi", "ta"):
+        return request
+    if re.search(LANGUAGES["ta"].script, text):
+        return "ta"
+    if re.search(r"[\u0900-\u097F]", text):
+        return "en" if len(set(re.findall(r"[\u0900-\u097F]+", text)) & _DEVANAGARI_ENGLISH) >= 2 else "hi"
+    guessed = detect_language(text, previous, stt_tag)  # also handles other scripts and the STT tag
+    words = re.findall(r"[a-z']+", text.lower())
+    # One stray Hindi word ("hai") in an English-tagged sentence is usually STT noise from accented
+    # English or Tamil. Switch to Hindi only on 2+ Hindi words or when STT itself says Hindi.
+    if len(set(words) & _HINGLISH_WORDS) < 2 and not str(stt_tag or "").lower().startswith("hi"):
+        return "en" if len(words) > 2 else previous
+    if guessed not in ("en", "hi", "ta"):
+        return previous
+    if len(words) <= 2 and guessed == "en":
+        return previous if previous != "mixed" else previous
+    if guessed == "hi" or set(words) & _HINGLISH_WORDS:
+        english = [w for w in words if w in _ENGLISH_WORDS]
+        return "mixed" if len(english) >= 2 else "hi"
+    return guessed

@@ -11,10 +11,10 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from brain.extractor import LLMCall
-from brain.languages import LANGUAGES
-from brain.numbers import to_ascii_digits
-from brain.safety import clean_for_voice, contains_blocked
+from core.llm_client import LLMCall
+from core.languages import LANGUAGES
+from core.numbers import to_ascii_digits
+from core.safety import clean_for_voice, contains_blocked
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 

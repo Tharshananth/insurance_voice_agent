@@ -1,6 +1,6 @@
 import pytest
 
-from brain.numbers import format_indian, parse_amount, parse_spoken_digits, spell_out, to_ascii_digits
+from core.numbers import format_indian, parse_amount, parse_spoken_digits, spell_out, to_ascii_digits
 
 
 @pytest.mark.parametrize(

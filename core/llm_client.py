@@ -1,8 +1,12 @@
 """Thin adapter: a livekit LLM object -> the plain async function the extractor and RAG use."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 
 from livekit.agents import llm
+
+
+LLMCall = Callable[[str, str], Awaitable[str]]
 
 
 def make_llm_call(model: llm.LLM, timeout: float = 8.0):
