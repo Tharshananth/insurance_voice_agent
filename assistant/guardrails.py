@@ -17,6 +17,10 @@ MAX_WORDS = 40
 _SENTENCE_END = re.compile(r"(?<=[.!?।])\s+|(?<=[.!?।])$")
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 _AMOUNT_WORDS = re.compile(r"lakh|lac|crore|thousand|hazaar|hazar|हज़ार|हजार|लाख|करोड़|ஆயிரம்|லட்சம்|கோடி", re.I)
+# English only: a negation (not / cannot / can't / unable / never / no) shortly before the promise word, no comma between
+_NEGATED_PROMISE = re.compile(
+    r"\b(?:not|cannot|can't|cant|unable to|never|no)\b[^,.;]{0,40}?\b(?:approved|guaranteed|sanctioned|"
+    r"definitely covered|will be paid)\b", re.I)
 SMALL = 10  # small counts like "2 minutes", "first", digits of an ID read one by one
 
 
@@ -84,7 +88,8 @@ def check_sentence(sentence: str, allowed: set[int], language: str = "en",
     if not text:
         return "", None
     low = text.lower()
-    if contains_blocked(text) or any(p.lower() in low for p in EXTRA_BLOCKED):
+    unnegated = _NEGATED_PROMISE.sub("", text)  # "I cannot confirm it will be approved" is a safe sentence
+    if contains_blocked(unnegated) or any(p.lower() in unnegated.lower() for p in EXTRA_BLOCKED):
         return line(SAFE_BLOCKED, language), "blocked_phrase"
     claimed = false_action_claim(text, actions_done or set())
     if claimed:

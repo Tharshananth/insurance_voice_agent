@@ -93,9 +93,15 @@ def _year_exact(tokens: list[str], today: date) -> int | None:
 
 
 def _day_from(tokens: list[str]) -> int | None:
+    """Day next to the month. 'twenty two' is 22 (a tens word + a digit word), never 2 plus chatter before it."""
     if not tokens:
         return None
-    for n in (1, 2, 3):  # the day is right next to the month; ignore chatter before it
+    last = parse_amount(tokens[-1])
+    if last is not None and 1 <= last <= 9 and len(tokens) >= 2:
+        tens = parse_amount(tokens[-2])
+        if tens in (20, 30) and 1 <= tens + last <= 31:
+            return tens + last
+    for n in (1, 2, 3):  # otherwise the shortest match next to the month; ignore chatter before it
         if len(tokens) >= n:
             v = parse_amount(" ".join(tokens[-n:]))
             if v and 1 <= v <= 31:
@@ -349,12 +355,16 @@ FAQ_KEYWORDS: dict[str, tuple[str, ...]] = {
 }
 
 
+_FAQ_STRONG = {"FAQ-04": ("deadline", "last date", "time limit", "समय सीमा", "आखिरी तारीख", "கடைசி தேதி")}
+
+
 def match_faq(text: str) -> str | None:
     """Best FAQ id by keyword hits (None if nothing matches, then RAG takes over)."""
     low = (text or "").lower()
     best, best_hits = None, 0
     for faq_id, keys in FAQ_KEYWORDS.items():
         hits = sum(1 for k in keys if k in low)
+        hits += 2 * sum(1 for k in _FAQ_STRONG.get(faq_id, ()) if k in low)  # "deadline for documents" is FAQ-04
         if hits > best_hits:
             best, best_hits = faq_id, hits
     return best

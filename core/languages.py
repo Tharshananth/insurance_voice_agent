@@ -42,6 +42,13 @@ _HINGLISH_WORDS = {
     "ko", "se", "mein", "namaste", "shikayat", "sawaal",
 }
 
+# Roman-letter words that only Tamil speakers use ("Tanglish"). STT tags such speech as English.
+_TAMIL_ROMAN_WORDS = {
+    "enna", "ennoda", "enakku", "unnala", "unga", "pesanum", "pesa", "venum", "venuma", "vendam", "illai", "ippo",
+    "ippothikku", "theriyanum", "sollunga", "eppadi", "evlo", "evvalavu", "romba", "aama", "aamam", "irukku",
+    "pannunga", "mudiyuma", "mudiyum", "kudunga", "nandri", "vanakkam", "eda", "thaan",
+}
+
 # STT sometimes writes English words in Devanagari ("व्हाट इज़ माय प्लान स्टेटस"). Two or more of
 # these means the caller really spoke English.
 _DEVANAGARI_ENGLISH = {
@@ -170,6 +177,8 @@ def classify_turn(text: str, stt_tag: str | None = None, previous: str = DEFAULT
         return "en" if len(set(re.findall(r"[\u0900-\u097F]+", text)) & _DEVANAGARI_ENGLISH) >= 2 else "hi"
     guessed = detect_language(text, previous, stt_tag)  # also handles other scripts and the STT tag
     words = re.findall(r"[a-z']+", text.lower())
+    if set(words) & _TAMIL_ROMAN_WORDS and len(set(words) & _HINGLISH_WORDS) < 2:
+        return "ta"  # Tanglish: answer in Tamil
     # One stray Hindi word ("hai") in an English-tagged sentence is usually STT noise from accented
     # English or Tamil. Switch to Hindi only on 2+ Hindi words or when STT itself says Hindi.
     if len(set(words) & _HINGLISH_WORDS) < 2 and not str(stt_tag or "").lower().startswith("hi"):

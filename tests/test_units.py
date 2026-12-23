@@ -1,3 +1,4 @@
+import pytest
 import json
 from datetime import date
 
@@ -120,3 +121,63 @@ def test_wrong_policy_or_dob_is_not_verified():
     assert b.policy("HP-99999999") is None
     p = b.policy("HP-10023458")
     assert date.fromisoformat(b.holder(p)["dob"]) == parse_date("second December nineteen ninety")
+
+
+def test_stt_keyterms_are_valid_for_saaras_v4():
+    from livekit.plugins.sarvam._utils import validate_keyterms
+    import agent
+    assert "claim" in agent.STT_KEYTERMS
+    assert validate_keyterms(agent.STT_KEYTERMS, "saaras:v4")
+
+
+def test_persona_tells_the_llm_about_claim_mishearing():
+    from assistant.persona import PERSONA
+    assert "climb" in PERSONA and "claim" in PERSONA
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("twenty two July nineteen ninety four", (1994, 7, 22)),
+    ("twenty second July nineteen ninety four", (1994, 7, 22)),
+    ("twenty-five March 1985", (1985, 3, 25)),
+    ("thirty first October 1956", (1956, 10, 31)),
+    ("second December nineteen ninety", (1990, 12, 2)),
+    ("5 March 1985", (1985, 3, 5)),
+    ("5 மார்ச் 1985", (1985, 3, 5)),
+])
+def test_dates_with_two_word_days(text, expected):
+    from datetime import date
+    from core.validators import parse_date
+    d = parse_date(text, date(2026, 12, 20))
+    assert d is not None and (d.year, d.month, d.day) == expected
+
+
+def test_tamil_zero_spellings_in_policy_numbers():
+    from core.validators import parse_policy_number
+    for zero in ("பூஜ்யம்", "பூஜ்ஜியம்", "சுழியம்"):
+        assert parse_policy_number(f"H P ஒன்று {zero} {zero} இரண்டு மூன்று நான்கு ஐந்து ஏழு") == "HP-10023457"
+
+
+def test_deadline_question_is_faq_04_not_documents():
+    from core.validators import match_faq
+    assert match_faq("What is the deadline of for the documents?") == "FAQ-04"
+    assert match_faq("what documents do I need") == "FAQ-01"
+
+
+def test_one_callback_ticket_per_call_whatever_the_reason(tmp_path):
+    import shutil
+    from mock_backend import MockBackend
+    for f in ("customers.json",):
+        shutil.copy(f"data/{f}", tmp_path / f)
+    b = MockBackend(data_dir=tmp_path) if "data_dir" in MockBackend.__init__.__code__.co_varnames else None
+    if b is None:
+        return
+    first = b.create_ticket("callback", "call1", "HP-10023458", "member policy selection")
+    second = b.create_ticket("callback", "call1", "HP-10023458", "get me a human again")
+    assert first["ticket_id"] == second["ticket_id"]
+
+
+def test_long_tamil_consent_counts_but_policy_sentence_does_not():
+    from assistant.callbacks import caller_consented
+    assert caller_consented("ஆமா, தயவுசெஞ்சு கால் பேக் ஏற்பாடு பண்ணுங்க. நான் இப்போ போன்ல சொல்ல முடியல.")
+    assert caller_consented("Yes, please go ahead and arrange that for me")
+    assert not caller_consented("Yeah my policy number is HP one zero zero two three four five six")

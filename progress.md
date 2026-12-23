@@ -4,17 +4,17 @@ The coding agent updates this file after every phase the user marks "pass".
 At the start of every new conversation, read CLAUDE.md (v2), then this file.
 
 ## Current phase
-Phase 1: Conversation core. PASSED (2026-12-21). Next: Phase 2 (Identity), waiting for "next".
+Phases 2-5 BUILT in one go (user asked to complete up to Phase 5). Waiting for the user's voice tests and "pass" per phase. Phase 6 (deploy) not started.
 
 ## Phase status (v2 roadmap)
 | Phase | Status | Date | Commit | Notes |
 |---|---|---|---|---|
 | 0. Setup and bare agent | built, never formally passed | | | conda env `voice_agent` used instead of `.venv`; console run works |
 | 1. Conversation core (refactor) | PASSED | 2026-12-21 | see git log | tasks-free core: persona, scripted lines, per-turn language, guardrails (phrases, numbers, false action claims), call log. 139 tests. Old template design tagged `v1-template` |
-| 2. Identity | old version built (template-based) | | | policy number and DOB parsing, 3-try limit: reuse validators + backend |
-| 3. Claim filing | old version built (template-based) | | | numbers.py (65 tests), idempotent filing reusable; flow becomes ClaimDetailsTask |
-| 4. Status, questions, complaints, human | old version built (template-based) | | | status text, FAQ, tickets reusable; policy RAG moves to after the prototype |
-| 5. Latency pass + metrics | partly built | | | call log + `tools/summarize_logs.py` exist; need tool time, per-task tags, LLM comparison |
+| 2. Identity | built, awaiting voice test | | | VerifyIdentityTask (policy number, DOB, member), 3 tries then callback offer, expired policy flagged |
+| 3. Claim filing | built, awaiting voice test | | | ClaimDetailsTask (one tool, any fields), scripted readback (not interruptible), ConfirmTask, idempotent filing, scripted claim ID |
+| 4. Status, questions, complaints, human | built, awaiting voice test | | | check_claim_status, lookup_faq, check_network_hospital, register_complaint, request_human with code-checked consent (status/FAQ are main-agent tools, not sub-tasks: saves an LLM round) |
+| 5. Latency pass + metrics | built, targets NOT yet met | | | per-task log tags, tool time, summarize_logs p50/p95 + targets, LLM compared, prewarm, per-task endpointing. Baseline p50 1.22 s / p95 2.48 s (v2 voice logs) |
 | 6. Deploy and share | not started | | | user runs LiveKit CLI commands |
 | 7. Test, polish, freeze | not started | | | |
 
@@ -49,3 +49,12 @@ Git: `v1-template` tag = old design. Phase 1 committed on master. 139 tests pass
 - ASR weak spots: "claim" heard as "client"/"incline"; Roman-letter Tamil tagged en-IN. Phase 5 experiment (needs approval to change claude.md section 2): stream_type="fast", sample_rate=16000, mode="codemix", ~10 keyterms, vad_min_silence_ms 400-500, min_delay ~0.25. `prompt` has no effect on saaras:v4.
 - VAD kept as is: Sarvam server VAD (defaults) plus LiveKit's implicit Silero (no `vad=` passed). Sarvam recommends vad=None with interruption mode="vad", min_words=1.
 - Known: LLM may offer a callback unprompted (tighten in Phase 4). Persona is about 190 words (target 150).
+
+## Phases 2-5 notes (built 2026-12-21, tested with 201 unit tests + real-LLM text runs, NOT yet by voice)
+- New: assistant/base.py (shared language hook, guardrails, always-on tools), assistant/tasks/{identity,claim_details,confirm}.py, assistant/claim_fields.py, assistant/callbacks.py, assistant/llm.py, readback and claim-ID lines in scripted.py (EN/HI/TA).
+- Bug found and fixed: a tool that returns nothing leaves an EMPTY tool result and Sarvam answers 400 on the next turn. `SafeSarvamLLM` replaces empty results with "done". This also affected report_emergency and end_call from Phase 1.
+- Parser bugs fixed: "twenty two July" was read as day 2; Tamil zero spelling பூஜ்யம் missing.
+- Callback is only created after the caller asks for it or says a short yes (code check, `caller_consented`). After 3 failed tries a task gives up and the main agent OFFERS a callback.
+- LLM benchmark (first token, 5 runs, persona + tools): sarvam-105b-conversations 0.26 s, sarvam-105b 0.22 s (not worth the quality risk), gemma4 0.35 s, glm5.2 deprecated (404). Kept sarvam-105b-conversations.
+- Latency baseline from the user's v2 voice logs (36 turns): e2e p50 1.22 s, p95 2.48 s. Main cost is end-of-turn delay (p50 0.51 s, p95 1.73 s) from Sarvam VAD defaults; user chose to keep the VAD as is. Options when approved: vad_min_silence_ms 400-500, endpointing min_delay ~0.25, stream_type="fast", sample_rate 16000, mode="codemix" (needs claude.md section 2 change for 8 kHz).
+- Known limits: persona is 241 words (target 150), claim for a family member on a single-member policy is filed for the holder; Tamil long-form years ("ayirathu ...") are not parsed (STT normally writes digits); the Hindi FAQ text is in Roman letters.

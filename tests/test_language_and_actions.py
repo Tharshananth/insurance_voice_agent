@@ -162,6 +162,7 @@ def test_tools_fill_actions_done(monkeypatch, tmp_path):
     shutil.copy("data/customers.json", tmp_path / "customers.json")
     agent = ClaimsAssistant(MockBackend(tmp_path))
     data = CallData()
+    data.last_user_text = "I want to talk to a human"
     ctx = SimpleNamespace(userdata=data, session=SimpleNamespace(say=lambda *a, **k: None))
     asyncio.run(agent.request_human._func(agent, ctx, "wants a human")) if hasattr(agent.request_human, "_func") else None
     if not data.actions_done:  # the decorated tool is callable in this version
@@ -196,3 +197,16 @@ def test_scripted_tools_speak_once_and_return_no_text(tmp_path):
     assert call(agent.end_call, "caller said bye") is None
     assert len(said) == 2 and "112" in said[0]
     assert {"emergency_line", "goodbye"} <= data.actions_done
+
+
+@pytest.mark.parametrize("text", [
+    "Eda claim status enna?", "Ippothikku illai.", "Unnala Tamil-la pesa mudiyuma?",
+    "Okay, ennoda policy number HP one zero zero two three four five seven",
+])
+def test_roman_letter_tamil_gets_a_tamil_reply(text):
+    assert classify_turn(text, "en-IN", "en") == "ta"
+
+
+def test_roman_tamil_words_do_not_break_english_or_hinglish():
+    assert classify_turn("What documents do I need for a claim?", "en-IN", "en") == "en"
+    assert classify_turn("mera claim status kya hai", "en-IN", "en") == "hi"

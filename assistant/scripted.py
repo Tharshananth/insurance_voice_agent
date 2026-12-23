@@ -58,3 +58,46 @@ def line(table: dict, language: str, **kw) -> str:
     """Scripted line in the caller's language ('mixed' uses Hindi); unknown languages use English."""
     language = "hi" if language == "mixed" else language
     return table.get(language, table[DEFAULT_LANGUAGE]).format(**kw)
+
+
+# ---- readback and claim ID (exact wording, spoken by code, not interruptible) --------------------
+
+MONTHS = {
+    "en": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+           "November", "December"],
+    "hi": ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"],
+    "ta": ["ஜனவரி", "பிப்ரவரி", "மார்ச்", "ஏப்ரல்", "மே", "ஜூன்", "ஜூலை", "ஆகஸ்ட்", "செப்டம்பர்", "அக்டோபர்",
+           "நவம்பர்", "டிசம்பர்"],
+}
+
+READBACK = {
+    "en": ("Let me read this back. The claim is for {member}. Hospital: {hospital}, {city}. Date of admission: {date}. "
+           "Reason: {incident}. Bill amount: {amount} rupees. Is everything correct?"),
+    "hi": ("मैं सब दोहरा देती हूँ। क्लेम {member} के लिए है। अस्पताल: {hospital}, {city}। भर्ती की तारीख: {date}। "
+           "कारण: {incident}। बिल की राशि: {amount} रुपये। क्या सब सही है?"),
+    "ta": ("எல்லாவற்றையும் மீண்டும் படிக்கிறேன். க்ளெய்ம் {member} அவர்களுக்கானது. மருத்துவமனை: {hospital}, {city}. "
+           "அனுமதித்த தேதி: {date}. காரணம்: {incident}. பில் தொகை: {amount} ரூபாய். எல்லாம் சரியா?"),
+}
+
+CLAIM_FILED = {
+    "en": ("Your claim has been filed. Your claim ID is {claim_id}. Please note it down. "
+           "Our team will now assess it. The final decision is made when the claim is assessed. Is there anything else I can help you with?"),
+    "hi": ("आपका क्लेम दर्ज हो गया है। आपका क्लेम आईडी है {claim_id}। कृपया इसे लिख लें। "
+           "हमारी टीम अब इसकी जाँच करेगी। अंतिम फ़ैसला क्लेम की जाँच के बाद ही लिया जाता है। क्या मैं और कुछ मदद कर सकती हूँ?"),
+    "ta": ("உங்கள் க்ளெய்ம் பதிவு செய்யப்பட்டது. உங்கள் க்ளெய்ம் ஐடி {claim_id}. தயவுசெய்து குறித்துக் கொள்ளுங்கள். "
+           "எங்கள் குழு இனி இதை மதிப்பீடு செய்யும். இறுதி முடிவு க்ளெய்ம் மதிப்பீடு செய்யப்படும்போது எடுக்கப்படும். வேறு ஏதாவது உதவி வேண்டுமா?"),
+}
+
+
+def spoken_date(iso: str, language: str) -> str:
+    """'2026-12-02' -> '2 December 2026' (month in the caller's language)."""
+    language = "hi" if language == "mixed" else language
+    y, m, d = (int(x) for x in iso.split("-"))
+    return f"{d} {MONTHS.get(language, MONTHS['en'])[m - 1]} {y}"
+
+
+CLAIM_ID_SLOW = {
+    "en": "Sure, slowly. Your claim ID is: {claim_id}.",
+    "hi": "ज़रूर, धीरे से। आपका क्लेम आईडी है: {claim_id}।",
+    "ta": "சரி, மெதுவாக. உங்கள் க்ளெய்ம் ஐடி: {claim_id}.",
+}

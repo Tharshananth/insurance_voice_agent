@@ -1,5 +1,6 @@
 """CallData: everything we know about the call. Lives in session.userdata. Only code (through tools) writes here."""
 
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -17,8 +18,12 @@ class CallData:
     verified: bool = False
     policy_number: str = ""
     holder_name: str = ""
+    member_id: str = ""
     member_name: str = ""
     member_relation: str = ""
+    policy_expired: bool = False
+    last_user_text: str = ""  # raw words of the caller's last turn (code uses it to check consent)
+    hospital_id: str = ""
     incident_description: str = ""
     incident_date: str = ""
     hospital_name: str = ""
@@ -34,7 +39,21 @@ class CallData:
     tickets: list = field(default_factory=list)
     events: list = field(default_factory=list)  # for the live actions panel later
     guardrail_log: list = field(default_factory=list)  # every replaced sentence
+    tool_log: list = field(default_factory=list)  # {"name", "ms", "task"} for every tool call (latency pass)
+    complaint_ticket: str = ""
     started: float = field(default_factory=time.time)
 
     def event(self, kind: str, **info) -> None:
         self.events.append({"t": round(time.time() - self.started, 2), "kind": kind, "task": self.task, **info})
+
+    def allow_numbers(self, *values) -> None:
+        """Tools call this with every fact the agent may say: ints, or text whose digits may be spoken."""
+        for v in values:
+            if isinstance(v, int):
+                self.allowed_numbers.add(v)
+                continue
+            for token in re.findall(r"\d[\d,]*", str(v)):
+                try:
+                    self.allowed_numbers.add(int(token.replace(",", "")))
+                except ValueError:
+                    continue

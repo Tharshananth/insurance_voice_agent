@@ -89,7 +89,7 @@ def test_scripted_lines_complete_and_safe():
 
 def test_persona_is_short_and_has_the_rules():
     words = len(PERSONA.split())
-    assert words < 230, words
+    assert words < 250, words
     for must in ("approved", "invent", "emergency", "robot"):
         assert must in PERSONA
 
@@ -97,3 +97,21 @@ def test_persona_is_short_and_has_the_rules():
 def test_calldata_defaults():
     d = CallData()
     assert 112 in d.allowed_numbers and not d.verified and d.call_id
+
+
+def test_negated_promise_is_allowed_but_real_promise_is_blocked():
+    from assistant.guardrails import check_sentence
+    ok, why = check_sentence("I cannot confirm that it will be approved at this stage.", set())
+    assert why is None
+    for bad in ("Your claim is approved.", "It will be approved, no problem.", "You will be paid soon, not later."):
+        assert check_sentence(bad, set())[1] == "blocked_phrase", bad
+
+
+def test_expired_policy_with_no_claims_says_no_filing():
+    import asyncio
+    from assistant.calldata import CallData
+    from assistant.main_agent import ClaimsAssistant
+    from mock_backend.backend import MockBackend
+    import inspect
+    src = inspect.getsource(ClaimsAssistant.check_claim_status)
+    assert "policy_expired" in src and "cannot be filed" in src

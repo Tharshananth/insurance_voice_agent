@@ -11,6 +11,7 @@ from livekit.agents import (
     AgentSession,
     ConversationItemAddedEvent,
     JobContext,
+    JobProcess,
     MetricsCollectedEvent,
     TurnHandlingOptions,
     UserInputTranscribedEvent,
@@ -21,6 +22,7 @@ from livekit.plugins import sarvam
 
 from assistant import scripted
 from assistant.calldata import CallData
+from assistant.llm import SafeSarvamLLM
 from assistant.main_agent import ClaimsAssistant
 from assistant.persona import OPENING
 from core.call_log import CallLog
@@ -39,6 +41,21 @@ def numeric(report) -> dict:
 server = AgentServer()
 
 
+def prewarm(proc: JobProcess) -> None:
+    """Once per process (latency rule 8): read the FAQ and the customer data before the first call."""
+    from answers.faq import load_faq
+    from mock_backend import MockBackend
+    load_faq()
+    MockBackend()
+
+
+server.setup_fnc = prewarm
+
+# Words the speech model must not mishear (saaras:v4 keyterms; about 10 works best).
+STT_KEYTERMS = ["claim", "claim status", "reimbursement", "cashless", "policy number", "discharge summary",
+                "hospital bill", "waiting period", "network hospital", "XYZ Health Insurance"]
+
+
 @server.rtc_session()
 async def entrypoint(ctx: JobContext) -> None:
     assistant = ClaimsAssistant()
@@ -46,11 +63,12 @@ async def entrypoint(ctx: JobContext) -> None:
     log = CallLog(data.call_id)
     # The voice starts in English for the notice, then follows the caller's language.
     tts = sarvam.TTS(target_language_code=LANGUAGES[DEFAULT_LANGUAGE].tts_code, model="bulbul:v3", speaker="simran")
+    tts.prewarm()  # open the TTS connection now so the first sentence does not pay for it
 
     session = AgentSession[CallData](
         userdata=data,
-        stt=sarvam.STTRealtime(language="auto", model="saaras:v4", sample_rate=STT_SAMPLE_RATE),
-        llm=sarvam.LLM(model="sarvam-105b-conversations", temperature=0.4, max_tokens=160),
+        stt=sarvam.STTRealtime(language="auto", model="saaras:v4", sample_rate=STT_SAMPLE_RATE, keyterms=STT_KEYTERMS),
+        llm=SafeSarvamLLM(model="sarvam-105b-conversations", temperature=0.4, max_tokens=160),
         tts=tts,
         turn_handling=TurnHandlingOptions(
             turn_detection="stt",
@@ -59,7 +77,7 @@ async def entrypoint(ctx: JobContext) -> None:
         ),
     )
 
-    pending: dict = {"user": "", "metrics": {}, "tools": [], "log_from": 0, "ev_from": 0, "stt_tag": ""}
+    pending: dict = {"user": "", "metrics": {}, "tools": [], "log_from": 0, "tl_from": 0, "stt_tag": "", "task": "main"}
 
     @session.on("metrics_collected")
     def _on_metrics(ev: MetricsCollectedEvent) -> None:
@@ -85,31 +103,29 @@ async def entrypoint(ctx: JobContext) -> None:
     def _on_item(ev: ConversationItemAddedEvent) -> None:
         item = ev.item
         kind = getattr(item, "type", None)
-        if kind == "function_call":
-            pending["tools"].append({"name": item.name, "args": (item.arguments or "")[:200]})
-            return
         if kind != "message":
             return
         if item.role == "user":
             pending["user"] = item.text_content or ""
+            pending["task"] = data.task  # the task that heard the caller: latency is reported per task
             return
         if item.role != "assistant":
             return
-        # Tool calls are also read from the events the tools write, because the function_call items
-        # did not reach this handler in the voice test.
-        for e in data.events[pending["ev_from"]:]:
-            if e.get("kind") not in ("language",):
-                pending["tools"].append({"name": e.get("kind"), "args": str({k: v for k, v in e.items() if k not in ("t", "kind", "task")})[:200]})
-        pending["ev_from"] = len(data.events)
+        # Tool calls and their run time come from the tools themselves (CallData.tool_log).
+        calls = data.tool_log[pending["tl_from"]:]
+        pending["tl_from"] = len(data.tool_log)
+        pending["tools"] = [{"name": c["name"], "ms": c["ms"], "task": c["task"]} for c in calls]
+        if calls:
+            pending["metrics"]["tool_ms"] = round(sum(c["ms"] for c in calls), 1)
         replaced = data.guardrail_log[pending["log_from"]:]
         pending["log_from"] = len(data.guardrail_log)
         log.turn(
-            data.task, pending["user"], item.text_content or "", data.task,
+            pending["task"], pending["user"], item.text_content or "", data.task,
             {**pending["metrics"], **numeric(getattr(item, "metrics", None))},
             detected={"stt_tag": pending["stt_tag"], "language": data.language, "voice": data.voice_language},
             tools=pending["tools"], guardrail=replaced, interrupted=bool(item.interrupted),
         )
-        pending.update(user="", metrics={}, tools=[], stt_tag="")
+        pending.update(user="", metrics={}, tools=[], stt_tag="", task=data.task)
         log.update(language=data.language, identity_verified=data.verified, reason=data.reason,
                    claim_id=data.claim_id, ticket_id=data.tickets[-1] if data.tickets else "")
         log.events = data.events

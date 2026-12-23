@@ -133,7 +133,8 @@ class MockBackend:
         """Callback or complaint ticket. One ticket per (call, kind, note): repeating returns the same one."""
         tickets = self._read("tickets.json")
         for t in tickets:
-            if t["call_id"] == call_id and t["kind"] == kind and t["note"] == note:
+            # callbacks: one per call whatever the reason; other kinds: one per (call, note)
+            if t["call_id"] == call_id and t["kind"] == kind and (kind == "callback" or t["note"] == note):
                 return t
         ticket = {
             "ticket_id": f"TKT-{1001 + len(tickets)}",
