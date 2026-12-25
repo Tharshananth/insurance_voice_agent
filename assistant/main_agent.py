@@ -217,6 +217,10 @@ class ClaimsAssistant(VoiceBehaviour, Agent):
             parts.append("query from our team: " + claim["query"])
         if claim.get("status_note"):
             parts.append(claim["status_note"])
+        received = self.backend.documents(claim["claim_id"])
+        if received:
+            parts.append("documents received from the caller: " +
+                         ", ".join(sorted({d["doc_type"].replace("_", " ") for d in received})))
         facts = ". ".join(parts)
         data.allow_numbers(facts)
         data.allow_numbers(claim["claim_id"])
@@ -229,6 +233,34 @@ class ClaimsAssistant(VoiceBehaviour, Agent):
             extra = (f" The caller has {total} claims; tell about this one, then say the others are {listed} and ask which "
                      "they want. To get another, call check_claim_status again with its claim_id.")
         return f"{facts}.{extra} Say it in 2 short sentences, then ask if they want more detail."
+
+    # ---- documents ---------------------------------------------------------------------------------
+
+    @function_tool()
+    @tracked
+    async def share_upload_link(self, context: RunContext[CallData], claim_id: str = "") -> str:
+        """Share a secure link where the caller can upload claim documents (bills, discharge summary, prescriptions).
+        Call when they ask how to send documents, or say yes after you offer it. claim_id = their exact words, if any."""
+        data = context.userdata
+        if not data.verified:
+            raise ToolError("The caller is not verified: call verify_caller first.")
+        claims = self.backend.claims_for_policy(data.policy_number)
+        digits = "".join(parse_spoken_digits(claim_id or ""))
+        if digits:
+            claim = next((c for c in claims if c["claim_id"].replace("-", "").endswith(digits[-4:])), None)
+        elif data.claim_id:
+            claim = next((c for c in claims if c["claim_id"] == data.claim_id), None)
+        else:
+            open_claims = [c for c in claims if c["status"] != "settled"]
+            claim = sorted(open_claims, key=lambda c: c["status_date"])[-1] if open_claims else None
+        if claim is None:
+            raise ToolError("No open claim found for that. Ask which claim the documents are for, or offer to file one.")
+        link = self.backend.create_upload_link(claim["claim_id"], data.call_id, data.policy_number)
+        data.actions_done.update({"upload_link", "message_sent"})
+        data.allow_numbers(claim["claim_id"])
+        data.event("upload_link", claim_id=claim["claim_id"], token=link["token"])
+        return (f"Upload link for {claim['claim_id']} is now shown on the caller's call screen. Tell them to open it and "
+                "upload photos or PDFs. Do not say it was texted or emailed.")
 
     # ---- questions ---------------------------------------------------------------------------------
 

@@ -95,10 +95,20 @@ class MockBackend:
     def new_claims(self) -> list[dict]:
         return self._read("new_claims.json")
 
+    def all_claims(self) -> list[dict]:
+        """customers.json claims + claims filed by the agent, with the insurer console's status changes applied."""
+        updates = {u["claim_id"]: u for u in self._read("claim_updates.json")}
+        out = []
+        for c in [dict(c) for c in self._db["claims"]] + self.new_claims():
+            if (u := updates.get(c["claim_id"])):
+                c.update(status=u["status"], status_date=u["status_date"], status_note=u.get("status_note") or None)
+                if u["status"] != "documents_pending":
+                    c["pending_documents"] = []
+            out.append(c)
+        return out
+
     def claims_for_policy(self, policy_number: str) -> list[dict]:
-        base = [c for c in self._db["claims"] if c["policy_number"] == policy_number]
-        new = [c for c in self.new_claims() if c["policy_number"] == policy_number]
-        return base + new
+        return [c for c in self.all_claims() if c["policy_number"] == policy_number]
 
     # ---- writing (idempotent) ---------------------------------------------------
 
@@ -146,6 +156,69 @@ class MockBackend:
         }
         _atomic_write(self.dir / "tickets.json", tickets + [ticket])
         return ticket
+
+    # ---- insurer console (demo) -------------------------------------------------
+
+    CLAIM_STATUSES = ("submitted", "under_review", "documents_pending", "query_raised")
+
+    def update_claim_status(self, claim_id: str, status: str, note: str = "") -> dict:
+        """Insurer changes a claim's status. Stored as an overlay; customers.json is never written."""
+        if status not in self.CLAIM_STATUSES:
+            raise ValueError(f"unknown status {status}")
+        if not any(c["claim_id"] == claim_id for c in self.all_claims()):
+            raise KeyError(claim_id)
+        updates = [u for u in self._read("claim_updates.json") if u["claim_id"] != claim_id]
+        update = {"claim_id": claim_id, "status": status, "status_date": self.today().isoformat(),
+                  "status_note": (note or "").strip()[:200]}
+        _atomic_write(self.dir / "claim_updates.json", updates + [update])
+        return update
+
+    def tickets(self) -> list[dict]:
+        return [{"status": "open", "review_note": "", **t} for t in self._read("tickets.json")]
+
+    def update_ticket(self, ticket_id: str, status: str, review_note: str = "") -> dict:
+        if status not in ("open", "done"):
+            raise ValueError(status)
+        tickets = self._read("tickets.json")
+        for t in tickets:
+            if t["ticket_id"] == ticket_id:
+                t["status"], t["review_note"] = status, (review_note or "").strip()[:300]
+                _atomic_write(self.dir / "tickets.json", tickets)
+                return t
+        raise KeyError(ticket_id)
+
+    def create_upload_link(self, claim_id: str, call_id: str, policy_number: str) -> dict:
+        """One link per (call, claim): asking again returns the same token."""
+        links = self._read("upload_links.json")
+        for link in links:
+            if link["call_id"] == call_id and link["claim_id"] == claim_id:
+                return link
+        link = {"token": os.urandom(6).hex(), "claim_id": claim_id, "call_id": call_id,
+                "policy_number": policy_number, "created": self.today().isoformat()}
+        _atomic_write(self.dir / "upload_links.json", links + [link])
+        return link
+
+    def upload_links(self) -> list[dict]:
+        return self._read("upload_links.json")
+
+    def upload_link(self, token: str) -> dict | None:
+        return next((link for link in self.upload_links() if link["token"] == token), None)
+
+    def add_document(self, token: str, filename: str, doc_type: str, size: int, ext: str = "") -> dict:
+        link = self.upload_link(token)
+        if link is None:
+            raise KeyError(token)
+        docs = self._read("documents.json")
+        doc_id = f"DOC-{1001 + len(docs)}"
+        doc = {"doc_id": doc_id, "claim_id": link["claim_id"], "call_id": link["call_id"],
+               "policy_number": link["policy_number"], "doc_type": doc_type, "filename": filename, "size": size,
+               "stored_as": f"{doc_id}{ext}", "uploaded": self.today().isoformat()}
+        _atomic_write(self.dir / "documents.json", docs + [doc])
+        return doc
+
+    def documents(self, claim_id: str = "") -> list[dict]:
+        docs = self._read("documents.json")
+        return [d for d in docs if d["claim_id"] == claim_id] if claim_id else docs
 
     def log_sms(self, call_id: str, policy_number: str, claim_id: str, text: str) -> dict:
         """Mock SMS: written to a file, nothing is sent. One per (call, claim)."""

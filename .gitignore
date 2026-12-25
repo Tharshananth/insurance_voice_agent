@@ -7,3 +7,7 @@ data/new_claims.json
 data/tickets.json
 data/sms_log.json
 logs/
+data/claim_updates.json
+data/upload_links.json
+data/documents.json
+data/uploads/

@@ -103,7 +103,7 @@ class VerifyIdentityTask(VoiceBehaviour, AgentTask[IdentityResult]):
         self._policy = policy
         data.policy_number = number
         data.attempts.pop("policy_number", None)
-        data.event("policy_found")
+        data.event("policy_found", policy_number=number)
         if parse_date(data.last_user_text or "", self.backend.today()) is not None:
             return ("found. the caller also said a date in the same sentence: call record_dob with their exact words "
                     "now, do not ask for it again")

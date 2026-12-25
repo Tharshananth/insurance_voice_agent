@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claims helpline · XYZ Health Insurance (Demo)</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
+</head>
+<body>
+<div class="narrow">
+  <div class="page-brand"><b>XYZ Health Insurance</b><span class="pill">Demo</span></div>
+
+  <div class="panel">
+    <h1>Claims helpline</h1>
+    <p>File a claim, check a claim's status, or ask a question. English, Hindi or Tamil. Calls are recorded for the demo.</p>
+    <button class="btn primary big" id="call-btn" style="width:100%">Start call</button>
+    <div class="meter"><div id="meter"></div></div>
+    <div class="status-line"><span class="dot" id="dot"></span><span id="status">Not connected</span></div>
+  </div>
+
+  <div class="panel" id="link-panel" hidden>
+    <div class="link-box">
+      <b>Upload your documents</b>
+      <div class="small muted" id="link-claim"></div>
+      <div class="url" id="link-url"></div>
+      <a class="btn primary" id="link-open" target="_blank" rel="noopener">Open upload page</a>
+    </div>
+    <div class="faint small" style="margin-top:8px">Open this link on your phone (same Wi-Fi) to send photos of your bills.</div>
+  </div>
+
+  <div class="panel" id="transcript-panel" hidden>
+    <div class="small muted" style="margin-bottom:8px;font-weight:600">Conversation</div>
+    <div class="mini-transcript" id="mini"></div>
+  </div>
+
+  <div class="footer-note">Fictional insurer. Use the test personas only.</div>
+</div>
+
+<script>
+const { Room, RoomEvent, Track } = LivekitClient;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let room = null, roomName = "", pollTimer = null, meterTimer = null, lastMini = "";
+
+const STATE = { listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…", initializing: "Joining…" };
+function setStatus(text, live) { $("#status").textContent = text; $("#dot").className = "dot" + (live ? " live" : ""); }
+
+$("#call-btn").addEventListener("click", () => room ? hangUp() : start());
+
+async function start() {
+  const btn = $("#call-btn");
+  btn.disabled = true; setStatus("Connecting…");
+  try {
+    const r = await fetch("/api/token", { method: "POST" });
+    if (!r.ok) throw new Error((await r.json()).detail || "Could not get a token");
+    const { url, token, room: name } = await r.json();
+    roomName = name;
+    room = new Room({ adaptiveStream: true, dynacast: true });
+    room.on(RoomEvent.TrackSubscribed, (track) => {
+      if (track.kind === Track.Kind.Audio) { const el = track.attach(); el.dataset.lk = "1"; document.body.appendChild(el); }
+    });
+    room.on(RoomEvent.ParticipantAttributesChanged, (changed, p) => {
+      const s = changed["lk.agent.state"];
+      if (s && p !== room.localParticipant) setStatus("Agent: " + (STATE[s] || s), true);
+    });
+    room.on(RoomEvent.ParticipantConnected, () => setStatus("Agent joined", true));
+    room.on(RoomEvent.Disconnected, () => reset("Call ended"));
+    await room.connect(url, token);
+    await room.localParticipant.setMicrophoneEnabled(true);
+    setStatus("Connected · waiting for the agent…", true);
+    btn.textContent = "End call"; btn.className = "btn danger big"; btn.disabled = false;
+    $("#transcript-panel").hidden = false;
+    pollTimer = setInterval(pollRoom, 1200);
+    meterTimer = setInterval(() => {
+      const agent = [...room.remoteParticipants.values()][0];
+      $("#meter").style.width = Math.min(100, Math.round((agent?.audioLevel || 0) * 260)) + "%";
+    }, 100);
+  } catch (e) {
+    reset("Could not connect: " + e.message);
+  }
+}
+
+async function hangUp() { if (room) await room.disconnect(); }
+
+function reset(text) {
+  clearInterval(pollTimer); clearInterval(meterTimer);
+  document.querySelectorAll("audio[data-lk]").forEach((a) => a.remove());
+  room = null;
+  const btn = $("#call-btn");
+  btn.textContent = "Start call"; btn.className = "btn primary big"; btn.disabled = false;
+  $("#meter").style.width = "0";
+  setStatus(text);
+  if (roomName) pollRoom();
+}
+
+async function pollRoom() {
+  if (!roomName) return;
+  try {
+    const r = await fetch(`/api/room/${roomName}`);
+    const d = await r.json();
+    if (d.links.length) {
+      const l = d.links[d.links.length - 1];
+      $("#link-panel").hidden = false;
+      $("#link-claim").textContent = "For claim " + l.claim_id;
+      $("#link-url").textContent = l.url;
+      $("#link-open").href = l.url;
+    }
+    if (d.call) {
+      const rows = d.call.turns.flatMap((t) => [
+        t.user ? `<div><b>You</b>${esc(t.user)}</div>` : "",
+        t.agent ? `<div><b>Agent</b>${esc(t.agent)}</div>` : "",
+      ]);
+      if (d.call.pending_user) rows.push(`<div class="muted"><b>You</b>${esc(d.call.pending_user)}</div>`);
+      const html = rows.join("");
+      if (html !== lastMini) { lastMini = html; const m = $("#mini"); m.innerHTML = html; m.scrollTop = m.scrollHeight; }
+    }
+  } catch (e) { /* try again next tick */ }
+}
+</script>
+</body>
+</html>

@@ -467,3 +467,22 @@ def test_claim_id_can_be_repeated_slowly(backend):
     data.claim_id = "CLM-2026-7773"
     assert call(agent.repeat_claim_id, agent, ctx) is None
     assert "C, L, M, 2, 0, 2, 6, 7, 7, 7, 3" in said[0]
+
+
+def test_upload_link_needs_identity_then_targets_the_open_claim(backend):
+    agent = ClaimsAssistant(backend)
+    data, ctx, _ = make_ctx()
+    with pytest.raises(ToolError):
+        call(agent.share_upload_link, agent, ctx)
+    data.verified, data.policy_number = True, "HP-10023457"
+    out = call(agent.share_upload_link, agent, ctx)
+    assert "CLM-2026-0027" in out and "texted" in out  # "do not say it was texted"
+    link = backend.upload_links()[0]
+    assert link["claim_id"] == "CLM-2026-0027" and link["call_id"] == data.call_id
+    backend.add_document(link["token"], "ds.pdf", "discharge_summary", 10, ".pdf")
+    status = call(agent.check_claim_status, agent, ctx)
+    assert "documents received from the caller: discharge summary" in status
+    data2, ctx2, _ = make_ctx()
+    data2.verified, data2.policy_number = True, "HP-10023458"  # Arjun: no claims
+    with pytest.raises(ToolError):
+        call(agent.share_upload_link, agent, ctx2)

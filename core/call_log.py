@@ -22,6 +22,9 @@ class CallLog:
         self.ticket_id = ""
         self.identity_verified = False
         self.events: list = []  # tool and language events from the call data
+        self.room = ""  # LiveKit room name: the demo web pages find the call by it
+        self.live = True  # False once the call has ended
+        self.pending_user = ""  # caller words heard but not yet answered (live console)
 
     def turn(self, state: str, user_text: str, reply: str, new_state: str, metrics: dict | None = None,
              attempts: int = 0, detected: dict | None = None, tools: list | None = None,
@@ -60,7 +63,8 @@ class CallLog:
 
     def to_dict(self) -> dict:
         return {
-            "call_id": self.call_id, "language": self.language, "reason": self.reason,
+            "call_id": self.call_id, "room": self.room, "live": self.live, "pending_user": self.pending_user,
+            "started_at": round(self.started, 1), "language": self.language, "reason": self.reason,
             "identity_verified": self.identity_verified, "outcome": self.outcome, "claim_id": self.claim_id,
             "ticket_id": self.ticket_id, "states_visited": self.states_visited,
             "attempts_per_state": self.attempts, "duration_s": round(time.time() - self.started, 1),

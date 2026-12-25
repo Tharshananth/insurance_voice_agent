@@ -108,6 +108,9 @@ async def entrypoint(ctx: JobContext) -> None:
         if item.role == "user":
             pending["user"] = item.text_content or ""
             pending["task"] = data.task  # the task that heard the caller: latency is reported per task
+            log.pending_user = pending["user"]  # the demo console shows the caller's words at once
+            log.events = data.events
+            log.save()
             return
         if item.role != "assistant":
             return
@@ -126,11 +129,20 @@ async def entrypoint(ctx: JobContext) -> None:
             tools=pending["tools"], guardrail=replaced, interrupted=bool(item.interrupted),
         )
         pending.update(user="", metrics={}, tools=[], stt_tag="", task=data.task)
+        log.pending_user = ""
         log.update(language=data.language, identity_verified=data.verified, reason=data.reason,
                    claim_id=data.claim_id, ticket_id=data.tickets[-1] if data.tickets else "")
         log.events = data.events
         log.save()
 
+    @session.on("close")
+    def _on_close(_ev) -> None:
+        log.live, log.pending_user = False, ""
+        log.events = data.events
+        log.save()
+
+    log.room = ctx.room.name
+    log.save()  # the call shows in the console as soon as it starts
     await session.start(agent=assistant, room=ctx.room)
     # Scripted notice first (cannot be interrupted), then the LLM greets and asks how it can help.
     session.say(scripted.greeting(assistant.company), allow_interruptions=False)

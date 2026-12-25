@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upload documents · XYZ Health Insurance (Demo)</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="narrow">
+  <div class="page-brand"><b>XYZ Health Insurance</b><span class="pill">Demo</span></div>
+
+  <div class="panel" id="main">
+    <div class="muted">Loading…</div>
+  </div>
+
+  <div class="panel" id="done-panel" hidden>
+    <div class="small muted" style="font-weight:600;margin-bottom:8px">Received for this claim</div>
+    <div class="list" id="done"></div>
+    <button class="btn big" id="finish" style="width:100%;margin-top:12px">Done, back to the call</button>
+  </div>
+
+  <div class="footer-note">Secure link for one claim. Fictional insurer, demo only.</div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const token = location.pathname.split("/").pop();
+let info = null, docType = "", file = null;
+
+async function load() {
+  const r = await fetch(`/api/upload/${token}`);
+  if (!r.ok) { $("#main").innerHTML = `<h1>Link not valid</h1><p>Please ask the claims assistant for a new link.</p>`; return; }
+  info = await r.json();
+  render();
+}
+
+function render(msg) {
+  $("#main").innerHTML = `
+    <h1>Upload documents</h1>
+    <p>${info.first_name ? esc(info.first_name) + ", send" : "Send"} documents for claim <span class="mono" style="color:var(--ink)">${esc(info.claim_id)}</span>. A clear photo is fine.</p>
+    <div class="small muted" style="font-weight:600;margin-bottom:6px">What are you sending?</div>
+    <div class="choices">${Object.entries(info.doc_types).map(([k, v]) => `<button class="choice ${k === docType ? "on" : ""}" data-type="${k}">${esc(v)}</button>`).join("")}</div>
+    <label class="drop" for="file">
+      <b>${file ? esc(file.name) : "Choose a photo or PDF"}</b>
+      <span class="small">${file ? Math.ceil(file.size / 1024) + " KB" : "JPG, PNG or PDF, up to 10 MB"}</span>
+    </label>
+    <input type="file" id="file" accept="image/*,application/pdf" hidden>
+    <button class="btn primary big" id="send" style="width:100%" ${docType && file ? "" : "disabled"}>Upload</button>
+    ${msg || ""}`;
+  $("#file").addEventListener("change", (e) => { file = e.target.files[0] || null; render(); });
+  document.querySelectorAll("[data-type]").forEach((b) => b.addEventListener("click", () => { docType = b.dataset.type; render(); }));
+  $("#send").addEventListener("click", send);
+  $("#done-panel").hidden = !info.uploaded.length;
+  $("#done").innerHTML = info.uploaded.map((d) => `<div class="item"><span>${esc(info.doc_types[d.doc_type] || d.doc_type)}</span><span class="muted">${esc(d.filename)}</span></div>`).join("");
+}
+
+async function send() {
+  const btn = $("#send");
+  btn.disabled = true; btn.textContent = "Uploading…";
+  const form = new FormData();
+  form.append("doc_type", docType);
+  form.append("file", file);
+  try {
+    const r = await fetch(`/api/upload/${token}`, { method: "POST", body: form });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || "Upload failed");
+    info.uploaded.push({ doc_type: d.doc_type, filename: d.filename });
+    file = null; docType = "";
+    render(`<div class="notice ok">Received. Our claims team can see it now. You can upload another document.</div>`);
+  } catch (e) {
+    render(`<div class="notice err">${esc(e.message)}</div>`);
+  }
+}
+
+// The call page opens this link in a new tab, so closing it returns to the call.
+$("#finish").addEventListener("click", () => {
+  window.close();
+  setTimeout(() => { $("#finish").outerHTML = `<div class="notice ok">All done. You can close this tab now.</div>`; }, 300);
+});
+
+load();
+</script>
+</body>
+</html>

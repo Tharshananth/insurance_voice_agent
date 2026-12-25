@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claims console · XYZ Health Insurance (Demo)</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><b>XYZ Health Insurance</b><span>Claims console · demo data</span></div>
+  <div class="right">
+    <span id="live-count" class="muted"></span>
+    <a href="/call" target="_blank" rel="noopener">Open caller page ↗</a>
+  </div>
+</header>
+
+<main class="console">
+  <section class="col">
+    <div class="col-head">Calls <span class="faint small" id="calls-count"></span></div>
+    <div class="col-body" id="calls"></div>
+  </section>
+
+  <section class="col detail">
+    <div class="detail-head" id="detail-head"><div class="empty">Select a call</div></div>
+    <div class="steps" id="steps" hidden></div>
+    <div class="col-body" id="transcript-wrap"><div class="transcript" id="transcript"></div></div>
+  </section>
+
+  <section class="col">
+    <nav class="tabs">
+      <button class="tab active" data-tab="claims">Claims <span class="count" id="n-claims"></span></button>
+      <button class="tab" data-tab="tickets">Tickets <span class="count" id="n-tickets"></span></button>
+      <button class="tab" data-tab="documents">Documents <span class="count" id="n-docs"></span></button>
+    </nav>
+    <div class="col-body" id="side"></div>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const inr = (n) => n ? "₹" + new Intl.NumberFormat("en-IN").format(n) : "—";
+const clock = (t) => t ? new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+const dur = (s) => { s = Math.round(s || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const day = (iso) => iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
+
+const STATUS = {
+  submitted: ["Registered", ""], under_review: ["Under review", "blue"], documents_pending: ["Documents pending", "amber"],
+  query_raised: ["Query raised", "red"], settled: ["Settled", "green"],
+};
+const REASON = { file_claim: "File claim", claim_status: "Claim status", question: "Question", complaint: "Complaint", other: "Other" };
+const LANG = { en: "English", hi: "Hindi", ta: "Tamil", mixed: "Hinglish" };
+const statusPill = (s) => { const [label, tone] = STATUS[s] || [s, ""]; return `<span class="pill ${tone}">${esc(label)}</span>`; };
+
+let S = null;                 // last /api/state
+let selected = null;          // selected call id
+let manual = false;           // user picked a call themselves
+let tab = "claims";
+const open = new Set();       // expanded cards
+const seenLive = new Set();
+const prev = { claims: {}, tickets: {} };
+let lastSide = "", lastDetail = "", lastDetailId = "", firstLoad = true;
+
+function step(e) {
+  const k = e.kind;
+  const map = {
+    route: () => [`Intent: ${REASON[e.reason] || e.reason}`, ""],
+    task_start: () => [{ identity: "Verifying identity", claim_details: "Collecting claim details", confirm: "Read-back" }[e.name] || e.name, ""],
+    policy_found: () => [`Policy found ${e.policy_number || ""}`, ""],
+    verified: () => [`Verified · ${e.holder}`, "key"],
+    identity_failed: () => [`Retry: ${String(e.field).replace("_", " ")}`, "warn"],
+    identity_skipped: () => ["Verification skipped", "warn"],
+    identity_reset: () => ["Switched policy", "warn"],
+    claim_details: () => [`Saved: ${(e.saved || []).map((f) => f.replace(/_/g, " ")).join(", ") || "—"}`, ""],
+    readback_heard: () => ["Read-back heard in full", ""],
+    readback_not_heard: () => ["Read-back interrupted", "warn"],
+    confirmed: () => ["Caller confirmed", "key"],
+    corrected: () => [`Corrected ${String(e.field).replace("_", " ")}`, "warn"],
+    claim_filed: () => [`Claim filed ${e.claim_id}`, "key"],
+    upload_link: () => [`Upload link shared · ${e.claim_id}`, "key"],
+    ticket: () => [`Callback ticket ${e.ticket}`, "key"],
+    complaint: () => [`Complaint ${e.ticket}`, "key"],
+    faq: () => [`Answered ${e.faq_id}`, ""],
+    emergency: () => ["Emergency guidance given", "warn"],
+    gave_up: () => ["Stopped after 3 tries", "warn"],
+    end_call: () => ["Call ended", ""],
+  };
+  if (!map[k]) return null;
+  const [label, tone] = map[k]();
+  return `<span class="step ${tone}">${esc(label)} <i>${dur(e.t)}</i></span>`;
+}
+
+// ---------- calls ----------
+function renderCalls() {
+  const live = S.calls.filter((c) => c.live);
+  $("#live-count").innerHTML = live.length ? `<span class="dot live"></span> ${live.length} live call${live.length > 1 ? "s" : ""}` : "No live calls";
+  $("#calls-count").textContent = S.calls.length;
+  for (const c of live) {
+    if (!seenLive.has(c.call_id)) { seenLive.add(c.call_id); if (!firstLoad || !selected) { selected = c.call_id; manual = false; } }
+  }
+  if (!selected && S.calls.length) selected = S.calls[0].call_id;
+  $("#calls").innerHTML = S.calls.map((c) => `
+    <div class="call-item ${c.call_id === selected ? "active" : ""}" data-call="${c.call_id}">
+      <div class="row1"><span class="dot ${c.live ? "live" : ""}"></span>${esc(c.holder || "Unverified caller")}</div>
+      <div class="row2"><span class="num">${clock(c.started_at)}</span>${c.reason ? `<span>${esc(REASON[c.reason] || c.reason)}</span>` : ""}<span>${esc(LANG[c.language] || "")}</span><span class="num">${dur(c.duration_s)}</span></div>
+      ${c.claim_id ? `<div class="row2"><span class="mono">${esc(c.claim_id)}</span></div>` : ""}
+    </div>`).join("") || `<div class="empty">No calls yet</div>`;
+}
+
+$("#calls").addEventListener("click", (ev) => {
+  const el = ev.target.closest("[data-call]");
+  if (!el) return;
+  selected = el.dataset.call; manual = true; lastDetail = "";
+  renderCalls(); loadDetail();
+});
+
+async function loadDetail() {
+  if (!selected) return;
+  const r = await fetch(`/api/calls/${selected}`);
+  if (r.status === 404) {  // call archived by demo_reset: start fresh
+    selected = null; lastDetail = ""; lastDetailId = "";
+    $("#detail-head").innerHTML = `<div class="empty">Waiting for a call</div>`;
+    $("#steps").hidden = true; $("#transcript").innerHTML = "";
+    return;
+  }
+  if (!r.ok) return;
+  const d = await r.json();
+  const key = JSON.stringify([d.call_id, d.turns?.length, d.events?.length, d.pending_user, d.live, d.claim_id]);
+  if (key === lastDetail) return;
+  const isNewCall = d.call_id !== lastDetailId;
+  lastDetail = key; lastDetailId = d.call_id;
+  const summary = S.calls.find((c) => c.call_id === d.call_id) || {};
+  const live = summary.live;
+  $("#detail-head").innerHTML = `
+    <h2>${esc(summary.holder || "Unverified caller")} ${live ? '<span class="pill red">Live</span>' : '<span class="pill">Ended</span>'}</h2>
+    <div class="facts">
+      <span>Call <b class="mono">${esc(d.call_id)}</b></span>
+      <span>Intent <b>${esc(REASON[d.reason] || "—")}</b></span>
+      <span>Language <b>${esc(LANG[d.language] || "—")}</b></span>
+      <span>Identity <b>${d.identity_verified ? "Verified" : "Not verified"}</b></span>
+      <span>Duration <b class="num">${dur(d.duration_s)}</b></span>
+      ${d.claim_id ? `<span>Claim <b class="mono">${esc(d.claim_id)}</b></span>` : ""}
+    </div>`;
+  const steps = (d.events || []).map(step).filter(Boolean);
+  $("#steps").hidden = !steps.length;
+  $("#steps").innerHTML = steps.join("");
+  const wrap = $("#transcript-wrap");
+  const atBottom = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 80;
+  const rows = [];
+  for (const t of d.turns || []) {
+    if (t.user) rows.push(`<div class="msg caller"><div class="who">Caller</div><div class="text">${esc(t.user)}</div></div>`);
+    if (t.agent) {
+      const tools = (t.tools || []).map((x) => x.name).join(", ");
+      const guard = (t.guardrail || []).length ? " · guardrail replaced a sentence" : "";
+      const cut = t.interrupted ? " · interrupted" : "";
+      rows.push(`<div class="msg agent"><div class="who">Agent</div><div class="text">${esc(t.agent)}</div>
+        ${tools || guard || cut ? `<div class="meta">${tools ? "Actions: " + esc(tools) : ""}${guard}${cut}</div>` : ""}</div>`);
+    }
+  }
+  if (d.pending_user) rows.push(`<div class="msg caller pending"><div class="who">Caller</div><div class="text">${esc(d.pending_user)}</div></div>`);
+  $("#transcript").innerHTML = rows.join("") || `<div class="empty">Waiting for the conversation…</div>`;
+  if (atBottom || isNewCall || live) wrap.scrollTop = wrap.scrollHeight;
+}
+
+// ---------- side panel ----------
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
+  tab = b.dataset.tab; lastSide = ""; renderSide(true);
+}));
+
+function claimCard(c, flash) {
+  const isOpen = open.has(c.claim_id);
+  const docs = c.documents.map((d) => `<div class="doc"><span class="pill green">${esc(S.doc_types[d.doc_type] || d.doc_type)}</span>
+      <a href="/files/${esc(d.doc_id)}" target="_blank" rel="noopener">${esc(d.filename)}</a><span class="faint">${Math.ceil(d.size / 1024)} KB</span></div>`).join("");
+  return `<div class="card ${flash ? "flash" : ""}" data-claim="${esc(c.claim_id)}">
+    <div class="card-main" data-toggle="${esc(c.claim_id)}">
+      <div class="top"><span class="mono">${esc(c.claim_id)}</span>${statusPill(c.status)}</div>
+      <div><b>${esc(c.patient || c.holder)}</b>${c.patient && c.patient !== c.holder ? ` <span class="muted small">· holder ${esc(c.holder)}</span>` : ""}</div>
+      <div class="sub">${esc(c.reason)} · <span class="num">${inr(c.amount)}</span>${c.documents.length ? ` · ${c.documents.length} doc${c.documents.length > 1 ? "s" : ""}` : ""}
+        ${c.new ? ' · <span class="tag">Filed by voice agent</span>' : ""}</div>
+    </div>
+    ${isOpen ? `<div class="card-body">
+      <dl class="kv">
+        <dt>Policy</dt><dd class="mono">${esc(c.policy_number)}</dd>
+        <dt>Hospital</dt><dd>${esc(c.hospital || "—")}</dd>
+        <dt>Amount</dt><dd class="num">${inr(c.amount)}</dd>
+        <dt>Updated</dt><dd>${esc(day(c.status_date))}</dd>
+        ${c.status_note ? `<dt>Note</dt><dd>${esc(c.status_note)}</dd>` : ""}
+        ${c.pending_documents.length ? `<dt>Pending</dt><dd>${esc(c.pending_documents.join(", "))}</dd>` : ""}
+      </dl>
+      ${docs ? `<div><label>Documents received</label><div class="list" style="margin-top:6px">${docs}</div></div>` : ""}
+      <div><label>Change status</label>
+        <div class="row" style="margin-top:6px">
+          <select data-status>${S.statuses.map((s) => `<option value="${s}" ${s === c.status ? "selected" : ""}>${STATUS[s][0]}</option>`).join("")}</select>
+          <input type="text" data-note placeholder="Note for the caller (optional)" style="flex:1;min-width:140px">
+          <button class="btn primary" data-save="${esc(c.claim_id)}">Save</button>
+        </div>
+        <div class="faint small" style="margin-top:6px">The voice agent reads this status on the next call.</div>
+      </div>
+    </div>` : ""}
+  </div>`;
+}
+
+function ticketCard(t, flash) {
+  const isOpen = open.has(t.ticket_id);
+  const done = t.status === "done";
+  const call = S.calls.find((c) => c.call_id === t.call_id);
+  return `<div class="card ${flash ? "flash" : ""}">
+    <div class="card-main" data-toggle="${esc(t.ticket_id)}">
+      <div class="top"><span><span class="mono">${esc(t.ticket_id)}</span> <span class="pill ${t.kind === "complaint" ? "red" : "blue"}">${t.kind === "complaint" ? "Complaint" : "Callback"}</span></span>
+        <span class="pill ${done ? "green" : "amber"}">${done ? "Done" : "Open"}</span></div>
+      <div><b>${esc(t.holder || "Unverified caller")}</b> <span class="muted small">${esc(t.policy_number || "")}</span></div>
+      <div class="sub">${esc(t.note || "No reason given")}</div>
+    </div>
+    ${isOpen ? `<div class="card-body">
+      <dl class="kv"><dt>Created</dt><dd>${esc(day(t.created))}</dd><dt>Call</dt><dd>${call ? `<a href="#" data-goto="${esc(t.call_id)}">Open transcript</a>` : `<span class="mono">${esc(t.call_id)}</span>`}</dd>
+      ${t.review_note && !done ? "" : ""}</dl>
+      <div><label>Review note</label>
+        <textarea data-review rows="2" style="width:100%;margin-top:6px" placeholder="e.g. Called back, explained the query">${esc(t.review_note)}</textarea></div>
+      <div class="row"><button class="btn ${done ? "" : "primary"}" data-ticket="${esc(t.ticket_id)}" data-to="${done ? "open" : "done"}">${done ? "Reopen" : "Mark done"}</button></div>
+    </div>` : ""}
+  </div>`;
+}
+
+function renderSide(force) {
+  const panel = $("#side");
+  if (!force && panel.contains(document.activeElement) && document.activeElement.matches("input,textarea,select")) return;
+  const docs = S.claims.flatMap((c) => c.documents.map((d) => ({ ...d, holder: c.holder })));
+  $("#n-claims").textContent = S.claims.length;
+  $("#n-tickets").textContent = S.tickets.filter((t) => t.status !== "done").length + " open";
+  $("#n-docs").textContent = docs.length;
+  let html = "";
+  if (tab === "claims") {
+    html = S.claims.map((c) => {
+      const sig = c.status + c.status_note + c.documents.length;
+      const flash = !firstLoad && prev.claims[c.claim_id] !== sig;
+      prev.claims[c.claim_id] = sig;
+      return claimCard(c, flash);
+    }).join("");
+  } else if (tab === "tickets") {
+    html = S.tickets.map((t) => {
+      const sig = t.status + t.review_note;
+      const flash = !firstLoad && prev.tickets[t.ticket_id] !== sig;
+      prev.tickets[t.ticket_id] = sig;
+      return ticketCard(t, flash);
+    }).join("") || `<div class="empty">No tickets yet</div>`;
+  } else {
+    html = docs.slice().reverse().map((d) => `<div class="card"><div class="card-main">
+        <div class="top"><span class="mono">${esc(d.claim_id)}</span><span class="pill green">${esc(S.doc_types[d.doc_type] || d.doc_type)}</span></div>
+        <div><a href="/files/${esc(d.doc_id)}" target="_blank" rel="noopener">${esc(d.filename)}</a></div>
+        <div class="sub">${esc(d.holder)} · ${Math.ceil(d.size / 1024)} KB · ${esc(day(d.uploaded))}</div></div></div>`).join("")
+      || `<div class="empty">No documents yet. The agent shares an upload link when the caller needs to send documents.</div>`;
+  }
+  const key = tab + html.replace(/ flash/g, "") + [...open].join();
+  if (!force && key === lastSide) return;
+  lastSide = key;
+  panel.innerHTML = html;
+}
+
+$("#side").addEventListener("click", async (ev) => {
+  const t = ev.target;
+  if (t.closest("[data-goto]")) {
+    ev.preventDefault();
+    selected = t.closest("[data-goto]").dataset.goto; manual = true; lastDetail = ""; renderCalls(); loadDetail(); return;
+  }
+  if (t.closest("[data-save]")) {
+    const card = t.closest(".card");
+    const id = t.closest("[data-save]").dataset.save;
+    await fetch(`/api/claims/${id}/status`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: card.querySelector("[data-status]").value, note: card.querySelector("[data-note]").value }) });
+    document.activeElement.blur(); await poll(true); return;
+  }
+  if (t.closest("[data-ticket]")) {
+    const b = t.closest("[data-ticket]");
+    const card = b.closest(".card");
+    await fetch(`/api/tickets/${b.dataset.ticket}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: b.dataset.to, review_note: card.querySelector("[data-review]").value }) });
+    document.activeElement.blur(); await poll(true); return;
+  }
+  const tog = t.closest("[data-toggle]");
+  if (tog) { const id = tog.dataset.toggle; open.has(id) ? open.delete(id) : open.add(id); renderSide(true); }
+});
+
+// ---------- loop ----------
+async function poll(force) {
+  try {
+    const r = await fetch("/api/state");
+    S = await r.json();
+    renderCalls();
+    renderSide(force === true);
+    await loadDetail();
+    firstLoad = false;
+  } catch (e) { /* server restarting: try again next tick */ }
+}
+poll();
+setInterval(poll, 1200);
+</script>
+</body>
+</html>
